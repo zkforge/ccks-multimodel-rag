@@ -1,0 +1,114 @@
+project:
+  seed: 20260527
+  work_dir: work
+
+data:
+  train_questions: data/train/train.jsonl
+  train_documents_dir: data/train/documents
+  test_questions: data/test/test.jsonl
+  test_documents_dir: data/test/documents
+  id_type: int
+
+splits:
+  strategy: document
+  train_ratio: 0.8
+  val_ratio: 0.2
+  output_dir: work/splits
+
+mineru:
+  mode: offline
+  cli_command: mineru
+  output_root: work/mineru
+  error_log: work/logs/mineru_parse_errors.jsonl
+  preferred_files:
+    - content_list.json
+    - middle.json
+    - markdown.md
+
+render:
+  output_root: work/pages
+  dpi: 200
+  image_format: jpeg
+  jpeg_quality: 90
+  page_numbering: one_based
+
+chunks:
+  output_path: work/chunks/chunks.jsonl
+  types:
+    - page_text
+    - block_text
+  min_block_chars: 10
+  merge_short_blocks: true
+
+embedding:
+  model_name: BAAI/bge-m3
+  batch_size: 32
+  normalize: true
+  device: cuda
+
+retrieval:
+  backend: dense
+  dense_backend: milvus_lite
+  sparse_backend: bm25
+  database_path: work/milvus/ccks_milvus_lite.db
+  collection_name: ccks_chunks
+  bm25_index_path: work/bm25/bm25_index.pkl
+  filter_fields:
+    - split
+    - document
+  dense_top_k: 20
+  bm25_top_k: 20
+  rerank_top_k: 5
+  page_visual_top_k: 1
+  page_component_top_k: 3
+  text_qa_top_k: 5
+
+reranker:
+  model_name: BAAI/bge-reranker-v2-m3
+  batch_size: 16
+  device: cuda
+
+router:
+  use_rule_based: true
+
+vllm:
+  base_url: http://127.0.0.1:8000/v1
+  api_key: EMPTY
+  model: ccks-qwen-vl
+  timeout: 120
+  max_retries: 1
+  temperature: 0
+  max_tokens: 128
+  limit_images_per_prompt: 1
+
+generation:
+  retry_on_empty: true
+  retry_on_uncertain: true
+  retry_on_too_long_chars: 80
+  retry_on_explanation_for_short_answer: true
+
+postprocess:
+  strip_explanation_prefix: true
+  keep_first_sentence: true
+  remove_reference_phrases: true
+  max_answer_chars_for_spatial: 30
+  max_answer_chars_for_component: 40
+
+evaluation:
+  em_normalize: true
+  rouge_tokenizer: jieba
+  bertscore_model: bert-base-chinese
+  bertscore_batch_size: 32
+  final_score_weights:
+    bert_f1: 0.5
+    rouge1_f1: 0.25
+    em: 0.25
+
+run:
+  save_predictions: true
+  save_submission: true
+  save_traces: true
+  save_config_snapshot: true
+  output_root: work/runs
+  predictions_filename: predictions.jsonl
+  submission_filename: submission.jsonl
