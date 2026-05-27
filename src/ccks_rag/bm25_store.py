@@ -1,3 +1,9 @@
+"""BM25 稀疏检索与 dense/sparse 混合检索实现。
+
+负责把 chunk 文本分词后持久化为本地索引，并按 split 与 document 约束检索范围。
+HybridRetriever 在 dense 检索结果和 BM25 结果之间做去重合并，供流水线统一调用。
+"""
+
 from __future__ import annotations
 
 import math

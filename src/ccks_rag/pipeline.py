@@ -1,3 +1,9 @@
+"""RAG 推理流水线编排。
+
+负责按问题路由选择文本问答或视觉问答路径，串联检索、证据构造、rerank、
+vLLM 调用、答案清洗、trace 记录和运行产物落盘。
+"""
+
 from __future__ import annotations
 
 from pathlib import Path

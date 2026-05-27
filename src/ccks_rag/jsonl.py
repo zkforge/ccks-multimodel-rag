@@ -1,3 +1,9 @@
+"""JSONL 文件读写工具。
+
+项目中的问题、预测、trace、chunk 和提交文件都采用一行一个 JSON object 的格式；
+本模块集中处理读取、覆盖写入和追加写入。
+"""
+
 from __future__ import annotations
 
 import json

@@ -1,4 +1,9 @@
 #!/usr/bin/env python
+"""校验提交文件的命令行脚本。
+
+检查 submission.jsonl 的字段、id 类型、顺序以及可选 trace 覆盖关系。
+"""
+
 from __future__ import annotations
 
 import argparse

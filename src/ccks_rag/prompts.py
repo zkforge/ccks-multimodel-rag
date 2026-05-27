@@ -1,3 +1,8 @@
+"""文本问答与视觉问答 prompt 构造。
+
+集中定义模型输入模板，确保不同 QA 路径都遵循“简洁回答、不解释过程”的输出约束。
+"""
+
 from __future__ import annotations
 
 from typing import Iterable

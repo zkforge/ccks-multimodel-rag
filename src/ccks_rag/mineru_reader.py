@@ -1,3 +1,9 @@
+"""MinerU 输出读取与页文本规范化。
+
+兼容 content_list、middle 和 markdown 等常见 MinerU 产物，
+将不同结构统一转换为按 1-based 页码组织的 PageBlock 列表。
+"""
+
 from __future__ import annotations
 
 import json

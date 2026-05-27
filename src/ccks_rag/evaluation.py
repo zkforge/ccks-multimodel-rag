@@ -1,3 +1,9 @@
+"""预测结果评估指标实现。
+
+负责按 gold/prediction/trace 计算 EM、ROUGE-1、BERTScore 与综合分，
+并可按路由类型聚合分析不同问题路径的效果。
+"""
+
 from __future__ import annotations
 
 import json

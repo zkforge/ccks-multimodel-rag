@@ -1,3 +1,9 @@
+"""vLLM OpenAI 兼容接口客户端。
+
+封装文本与图文 chat/completions 请求构造、图片 data URL 编码、
+重试和测试用 FakeVLLMClient。
+"""
+
 from __future__ import annotations
 
 import base64

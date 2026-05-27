@@ -1,3 +1,9 @@
+"""页面视觉问答执行器。
+
+负责将页面图像、页文本和补充检索文本组织为多模态 prompt，
+调用 vLLM 视觉接口并执行短答案重试与后处理。
+"""
+
 from __future__ import annotations
 
 import time

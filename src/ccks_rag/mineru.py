@@ -1,3 +1,8 @@
+"""MinerU PDF 解析任务管理。
+
+负责生成解析任务、构造 CLI 命令、校验输出文件，并记录失败文档以便重试。
+"""
+
 from __future__ import annotations
 
 import subprocess

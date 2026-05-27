@@ -1,4 +1,9 @@
 #!/usr/bin/env python
+"""导出比赛提交文件的命令行脚本。
+
+按输入问题顺序从 predictions.jsonl 提取答案，生成 submission.jsonl。
+"""
+
 from __future__ import annotations
 
 import argparse

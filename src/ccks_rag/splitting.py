@@ -1,3 +1,8 @@
+"""文档级训练/验证划分工具。
+
+按 document 而不是问题行划分数据，避免同一 PDF 的问题同时出现在训练和验证集合中。
+"""
+
 from __future__ import annotations
 
 import random

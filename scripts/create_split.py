@@ -1,4 +1,9 @@
 #!/usr/bin/env python
+"""创建文档级训练/验证划分的命令行脚本。
+
+读取训练问题 JSONL，按 document 去重后划分并输出 train_docs.txt 与 val_docs.txt。
+"""
+
 from __future__ import annotations
 
 import argparse

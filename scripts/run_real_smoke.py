@@ -1,4 +1,9 @@
 #!/usr/bin/env python
+"""运行真实端到端 smoke 的命令行脚本。
+
+在固定文档列表上校验解析产物、索引和 vLLM 配置，然后执行小规模真实推理与评估。
+"""
+
 from __future__ import annotations
 
 import argparse

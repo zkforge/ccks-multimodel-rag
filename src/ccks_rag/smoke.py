@@ -1,3 +1,9 @@
+"""真实链路 smoke 测试辅助逻辑。
+
+负责校验固定文档列表所需的 MinerU 输出、页面图、索引和 vLLM 配置，
+并运行小规模端到端推理与评估。
+"""
+
 from __future__ import annotations
 
 from pathlib import Path

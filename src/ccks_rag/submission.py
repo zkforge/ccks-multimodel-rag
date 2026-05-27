@@ -1,3 +1,9 @@
+"""提交文件导出与格式校验。
+
+负责按输入问题顺序合并预测答案，生成仅包含 id 和 answer 的 submission JSONL，
+并校验 id 类型、顺序和 trace 覆盖。
+"""
+
 from __future__ import annotations
 
 from pathlib import Path

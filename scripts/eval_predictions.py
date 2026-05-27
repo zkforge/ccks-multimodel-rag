@@ -1,4 +1,9 @@
 #!/usr/bin/env python
+"""评估预测文件的命令行脚本。
+
+读取 gold、predictions 和可选 trace，计算综合指标并写出 metrics.json。
+"""
+
 from __future__ import annotations
 
 import argparse

@@ -1,3 +1,9 @@
+"""dense 向量检索存储适配层。
+
+当前实现为本地 JSONL 持久化的轻量向量库，接口按 Milvus Lite 检索语义设计，
+用于按 split 与 document 过滤后计算相似度并返回候选 chunk。
+"""
+
 from __future__ import annotations
 
 from pathlib import Path

@@ -1,3 +1,8 @@
+"""配置文件读写与覆盖合并工具。
+
+项目运行参数以 YAML dict 形式传递，本模块负责加载、保存和递归合并覆盖项。
+"""
+
 from __future__ import annotations
 
 from copy import deepcopy

@@ -1,3 +1,9 @@
+"""页面级多模态证据构造。
+
+根据问题中的页码定位 MinerU 文本与 PDF 页面图像，必要时渲染页图缓存，
+为视觉问答路径提供结构化 page_evidence。
+"""
+
 from __future__ import annotations
 
 from pathlib import Path

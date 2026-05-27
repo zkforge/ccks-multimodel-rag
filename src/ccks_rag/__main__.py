@@ -1,3 +1,8 @@
+"""包级命令行入口。
+
+当前只提供版本查询能力，后续可在这里挂载更完整的 `ccks-rag` 子命令。
+"""
+
 from __future__ import annotations
 
 import argparse

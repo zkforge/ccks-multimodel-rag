@@ -1,4 +1,9 @@
 #!/usr/bin/env python
+"""批量调用 MinerU 解析 PDF 的命令行脚本。
+
+按 split 构造 PDF 解析任务，支持强制重跑和只重试失败文档。
+"""
+
 from __future__ import annotations
 
 import argparse

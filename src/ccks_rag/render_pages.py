@@ -1,3 +1,9 @@
+"""PDF 页面图像渲染工具。
+
+负责把业务侧 1-based 页码转换为 PyMuPDF 的 0-based 页索引，
+并按配置输出供视觉问答使用的页面截图。
+"""
+
 from __future__ import annotations
 
 from pathlib import Path

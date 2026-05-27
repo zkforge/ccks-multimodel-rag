@@ -1,4 +1,9 @@
 #!/usr/bin/env python
+"""构建检索索引的命令行脚本。
+
+读取 MinerU 输出生成 chunk，并写入本地 dense store；在 hybrid 模式下同时写入 BM25 索引。
+"""
+
 from __future__ import annotations
 
 import argparse

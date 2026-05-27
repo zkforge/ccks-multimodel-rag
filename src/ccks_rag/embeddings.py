@@ -1,3 +1,9 @@
+"""文本向量化模型适配层。
+
+提供测试用确定性 embedding 和真实 SentenceTransformer embedding 的统一接口，
+让索引构建与检索逻辑不直接依赖具体模型实现。
+"""
+
 from __future__ import annotations
 
 import math

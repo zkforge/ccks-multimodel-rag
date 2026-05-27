@@ -1,4 +1,9 @@
 #!/usr/bin/env python
+"""运行 RAG 推理的命令行脚本。
+
+根据 backend 选择 fake 或 vLLM runner，支持文档过滤、路由过滤、断点续跑和结果落盘。
+"""
+
 from __future__ import annotations
 
 import argparse

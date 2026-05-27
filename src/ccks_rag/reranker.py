@@ -1,3 +1,9 @@
+"""文本候选重排序器。
+
+提供测试用 FakeReranker 和真实 CrossEncoderReranker，
+用于在生成文本答案前筛选更相关的检索 chunk。
+"""
+
 from __future__ import annotations
 
 from typing import Any, Protocol

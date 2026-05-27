@@ -1,4 +1,9 @@
 #!/usr/bin/env python
+"""准备页面级证据的命令行脚本。
+
+根据问题中的显式页码读取 MinerU 文本并渲染页面图，输出视觉问答所需 evidence JSONL。
+"""
+
 from __future__ import annotations
 
 import argparse

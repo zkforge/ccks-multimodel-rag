@@ -1,3 +1,9 @@
+"""文本问答执行器。
+
+负责对文本检索候选进行 rerank、构造文本 prompt、调用 vLLM 文本接口，
+并返回清洗后的答案及调试 trace 所需的中间信息。
+"""
+
 from __future__ import annotations
 
 import time

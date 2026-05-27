@@ -1,3 +1,9 @@
+"""MinerU 解析结果到检索 chunk 的转换逻辑。
+
+负责按页和文本块生成稳定 chunk_id，并维护本地 JSONL chunk store。
+这些 chunk 是 dense、BM25 和 reranker 的共同输入边界。
+"""
+
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
