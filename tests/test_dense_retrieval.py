@@ -1,3 +1,5 @@
+"""验证 chunk 构建、dense store 写入和文档内检索过滤。"""
+
 from __future__ import annotations
 
 from pathlib import Path

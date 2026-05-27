@@ -1,3 +1,5 @@
+"""验证提交文件导出、格式约束和断点续跑输出。"""
+
 from __future__ import annotations
 
 from pathlib import Path

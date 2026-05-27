@@ -1,3 +1,5 @@
+"""验证文档级划分、评估指标计算和评估脚本行为。"""
+
 from __future__ import annotations
 
 import json

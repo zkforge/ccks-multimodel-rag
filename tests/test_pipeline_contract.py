@@ -1,3 +1,5 @@
+"""验证 PipelineRunner 输出产物、trace 合同和真实 runner 组装。"""
+
 from __future__ import annotations
 
 from pathlib import Path

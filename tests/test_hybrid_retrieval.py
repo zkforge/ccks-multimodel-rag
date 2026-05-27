@@ -1,3 +1,5 @@
+"""验证 BM25 稀疏检索和 hybrid 检索结果融合。"""
+
 from __future__ import annotations
 
 import sys

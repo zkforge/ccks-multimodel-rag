@@ -1,3 +1,5 @@
+"""验证页码解析、PDF 页面渲染和页面证据构造。"""
+
 from __future__ import annotations
 
 from pathlib import Path

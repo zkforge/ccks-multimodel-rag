@@ -1,3 +1,5 @@
+"""验证 MinerU 批处理任务构造、失败记录和重试选择。"""
+
 from __future__ import annotations
 
 import subprocess

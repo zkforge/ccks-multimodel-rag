@@ -1,3 +1,5 @@
+"""验证文本问答路由、文档内检索和短答案后处理。"""
+
 from __future__ import annotations
 
 from pathlib import Path

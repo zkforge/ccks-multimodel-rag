@@ -88,6 +88,29 @@ reranker:
 ## 完整运行流程
 
 下面命令默认在仓库根目录执行，配置文件使用 `configs/default.yaml`。
+
+```mermaid
+flowchart TD
+    A["原始数据<br/>data/train 和 data/test"] --> B["创建训练/验证文档划分<br/>scripts/create_split.py"]
+    A --> C["MinerU 解析 PDF<br/>scripts/run_mineru.py"]
+    C --> D["MinerU 结构化输出<br/>work/mineru/{split}/{document}"]
+    D --> E["预渲染页面证据<br/>scripts/prepare_data.py"]
+    E --> F["页面图与 page evidence<br/>work/pages 和 work/evidence"]
+    D --> G["构建文本 chunk 与检索索引<br/>scripts/build_index.py"]
+    G --> H["dense / BM25 索引<br/>work/chunks、work/milvus、work/bm25"]
+    F --> I["RAG 推理<br/>scripts/run_infer.py"]
+    H --> I
+    J["vLLM OpenAI 兼容服务<br/>/v1/chat/completions"] --> I
+    B --> K["验证集 doc-list<br/>work/splits/val_docs.txt"]
+    K --> I
+    I --> L["预测与 trace<br/>predictions.jsonl、traces.jsonl"]
+    L --> M["验证集评估<br/>scripts/eval_predictions.py"]
+    L --> N["测试集提交导出<br/>scripts/export_submission.py"]
+    N --> O["提交校验<br/>scripts/validate_submission.py"]
+    M --> P["metrics.json"]
+    O --> Q["submission.jsonl"]
+```
+
 ### 1. 安装依赖
 
 推荐使用 `uv` 按锁文件安装：

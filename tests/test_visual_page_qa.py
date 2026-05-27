@@ -1,3 +1,5 @@
+"""验证视觉问答路由、图文请求构造和答案重试清洗。"""
+
 from __future__ import annotations
 
 from pathlib import Path

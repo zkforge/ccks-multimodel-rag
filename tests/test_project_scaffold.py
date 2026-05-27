@@ -1,3 +1,5 @@
+"""验证项目基础结构、默认配置和 JSONL 工具行为。"""
+
 from __future__ import annotations
 
 from pathlib import Path

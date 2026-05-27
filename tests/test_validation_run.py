@@ -1,3 +1,5 @@
+"""验证验证集运行的文档过滤、输出产物和配置覆盖。"""
+
 from __future__ import annotations
 
 import importlib.util

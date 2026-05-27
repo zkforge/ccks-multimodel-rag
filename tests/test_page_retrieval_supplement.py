@@ -1,3 +1,5 @@
+"""验证视觉问答路径中的显式页码和补充检索文本。"""
+
 from __future__ import annotations
 
 from pathlib import Path
