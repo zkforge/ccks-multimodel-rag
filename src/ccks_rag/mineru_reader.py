@@ -18,15 +18,20 @@ def read_mineru_pages(output_dir: str | Path) -> dict[int, list[PageBlock]]:
     directory = Path(output_dir)
     if not directory.exists():
         raise FileNotFoundError(f"MinerU 输出目录不存在: {directory}")
-    for filename in ("content_list.json", "middle.json"):
-        path = directory / filename
-        if path.exists():
+    for pattern in ("content_list.json", "*content_list.json", "middle.json", "*middle.json"):
+        for path in _find_files(directory, pattern):
             return _read_json_pages(path)
-    markdown_path = directory / "markdown.md"
-    if markdown_path.exists():
+    for markdown_path in _find_files(directory, "markdown.md") + _find_files(directory, "*.md"):
         text = markdown_path.read_text(encoding="utf-8")
         return {1: [PageBlock(page=1, text=text, block_id="markdown")]}
     raise FileNotFoundError(f"MinerU 输出缺少 content_list.json、middle.json 或 markdown.md: {directory}")
+
+
+def _find_files(directory: Path, pattern: str) -> list[Path]:
+    direct = directory / pattern
+    if "*" not in pattern and direct.exists():
+        return [direct]
+    return sorted(path for path in directory.rglob(pattern) if path.is_file())
 
 
 def _read_json_pages(path: Path) -> dict[int, list[PageBlock]]:

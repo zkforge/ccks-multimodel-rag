@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import subprocess
+import shlex
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable
@@ -23,14 +24,13 @@ class MinerUTask:
 
 
 def build_mineru_command(cli_command: str, pdf_path: str | Path, output_dir: str | Path, split: str) -> list[str]:
+    # split 由调用方体现在 output_dir 路径中；MinerU CLI 本身没有 --source 参数。
     return [
-        cli_command,
+        *shlex.split(cli_command),
         "-p",
         str(pdf_path),
         "-o",
         str(output_dir),
-        "--source",
-        split,
     ]
 
 
@@ -38,8 +38,7 @@ def is_valid_mineru_output(output_dir: str | Path) -> bool:
     directory = Path(output_dir)
     if not directory.exists():
         return False
-    for filename in VALID_MINERU_FILES:
-        path = directory / filename
+    for path in _candidate_output_files(directory):
         if path.exists() and path.is_file():
             try:
                 path.open("rb").close()
@@ -47,6 +46,16 @@ def is_valid_mineru_output(output_dir: str | Path) -> bool:
             except OSError:
                 return False
     return False
+
+
+def _candidate_output_files(directory: Path) -> list[Path]:
+    direct = [directory / filename for filename in VALID_MINERU_FILES]
+    nested = [
+        *directory.rglob("*content_list.json"),
+        *directory.rglob("*middle.json"),
+        *directory.rglob("*.md"),
+    ]
+    return direct + nested
 
 
 def build_tasks(config: dict[str, Any], split: str, limit_docs: int | None = None) -> list[MinerUTask]:
@@ -66,6 +75,10 @@ def load_failed_documents(error_log: str | Path) -> set[str]:
     return {str(row.get("document")) for row in read_jsonl(path) if row.get("document")}
 
 
+def select_retry_tasks(tasks: list[MinerUTask], failed_documents: set[str]) -> list[MinerUTask]:
+    return [task for task in tasks if task.document in failed_documents]
+
+
 def run_mineru_tasks(
     tasks: list[MinerUTask],
     cli_command: str,
@@ -80,16 +93,26 @@ def run_mineru_tasks(
             continue
         task.output_dir.mkdir(parents=True, exist_ok=True)
         command = build_mineru_command(cli_command, task.pdf_path, task.output_dir, task.split)
-        result = run(command, text=True, capture_output=True)
-        if result.returncode != 0:
-            failure = {
-                "split": task.split,
-                "document": task.document,
-                "pdf_path": str(task.pdf_path),
-                "output_dir": str(task.output_dir),
-                "returncode": result.returncode,
-                "stderr": result.stderr,
-            }
+        try:
+            result = run(command, text=True, capture_output=True)
+        except OSError as exc:
+            result = subprocess.CompletedProcess(command, returncode=127, stdout="", stderr=str(exc))
+        if result.returncode != 0 or not is_valid_mineru_output(task.output_dir):
+            failure = build_failure_record(task, result)
             failures.append(failure)
             append_jsonl(error_log, [failure])
     return failures
+
+
+def build_failure_record(task: MinerUTask, result: subprocess.CompletedProcess[str]) -> dict[str, Any]:
+    stderr = result.stderr
+    if result.returncode == 0 and not stderr:
+        stderr = "MinerU 命令返回成功，但输出目录缺少可读的 content_list.json、middle.json 或 markdown.md"
+    return {
+        "split": task.split,
+        "document": task.document,
+        "pdf_path": str(task.pdf_path),
+        "output_dir": str(task.output_dir),
+        "returncode": result.returncode,
+        "stderr": stderr,
+    }
