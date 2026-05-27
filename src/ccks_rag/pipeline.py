@@ -10,7 +10,7 @@ from ccks_rag.evidence import EvidenceBuilder
 from ccks_rag.jsonl import read_jsonl, write_jsonl
 from ccks_rag.milvus_store import DenseRetriever, DenseVectorStore
 from ccks_rag.postprocess import clean_answer
-from ccks_rag.reranker import FakeReranker
+from ccks_rag.reranker import build_reranker
 from ccks_rag.router import route_question
 from ccks_rag.text_qa import TextQA
 from ccks_rag.visual_qa import VisualPageQA
@@ -194,7 +194,7 @@ def build_vllm_runner(config: dict[str, Any], fake_embedding: bool = False) -> P
         generator=FakeGenerator(),
         evidence_builder=EvidenceBuilder(config),
         visual_qa=VisualPageQA(client=client, config=config),
-        text_qa=TextQA(client=client, reranker=FakeReranker(), config=config),
+        text_qa=TextQA(client=client, reranker=build_reranker(config), config=config),
     )
 
 

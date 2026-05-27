@@ -100,3 +100,28 @@ def test_contract_runner_does_not_read_test_answers(tmp_path: Path, monkeypatch:
 
     predictions = read_jsonl(output_dir / "predictions.jsonl")
     assert predictions == [{"id": 3, "answer": "fake answer"}]
+
+
+def test_vllm_runner_uses_configured_reranker(monkeypatch: pytest.MonkeyPatch) -> None:
+    from ccks_rag import pipeline
+
+    config = {
+        "vllm": {"base_url": "http://127.0.0.1:8000/v1", "api_key": "EMPTY", "model": "model"},
+        "reranker": {"model_name": "BAAI/bge-reranker-v2-m3"},
+    }
+    reranker = object()
+    calls: dict[str, object] = {}
+
+    def fake_build_reranker(received_config: dict[str, object], fake: bool = False) -> object:
+        calls["config"] = received_config
+        calls["fake"] = fake
+        return reranker
+
+    monkeypatch.setattr(pipeline, "build_index_retriever", lambda config, fake_embedding=False: pipeline.FakeRetriever())
+    monkeypatch.setattr(pipeline, "build_reranker", fake_build_reranker)
+
+    runner = pipeline.build_vllm_runner(config)
+
+    assert runner.text_qa is not None
+    assert runner.text_qa.reranker is reranker
+    assert calls == {"config": config, "fake": False}
