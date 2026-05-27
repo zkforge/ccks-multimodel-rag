@@ -1,9 +1,9 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Iterable
 
 from ccks_rag.chunking import build_document_chunks, get_chunk_by_id, load_chunks, upsert_chunks
-from ccks_rag.embeddings import FakeEmbeddingModel
 from ccks_rag.milvus_store import DenseVectorStore
 
 
@@ -22,7 +22,7 @@ def test_chunk_schema_contains_split_document_page_and_type(tmp_path: Path) -> N
 def test_retrieval_filters_by_split_and_document(tmp_path: Path) -> None:
     config = _config(tmp_path)
     store = DenseVectorStore(tmp_path / "milvus.jsonl")
-    embedding = FakeEmbeddingModel()
+    embedding = _KeywordEmbeddingModel()
     for split, document, text in [
         ("train", "doc-a.pdf", "alpha target"),
         ("train", "doc-b.pdf", "alpha other document"),
@@ -110,7 +110,7 @@ def test_chunking_never_reads_answer_field(tmp_path: Path) -> None:
     )
     chunks = build_document_chunks(config, "train", "doc-a.pdf")
     store = DenseVectorStore(tmp_path / "milvus.jsonl")
-    store.upsert(chunks, FakeEmbeddingModel())
+    store.upsert(chunks, _KeywordEmbeddingModel())
 
     indexed_text = "\n".join(row["text"] for row in load_chunks(config["retrieval"]["database_path"]))
     assert sentinel not in indexed_text
@@ -139,3 +139,9 @@ def _json_row(row: dict[str, object]) -> str:
     import json
 
     return json.dumps(row, ensure_ascii=False)
+
+
+class _KeywordEmbeddingModel:
+    def embed_texts(self, texts: Iterable[str]) -> list[list[float]]:
+        vocabulary = ["alpha", "target", "other", "train", "test", "public"]
+        return [[float(text.count(token)) for token in vocabulary] for text in texts]

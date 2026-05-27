@@ -1,7 +1,6 @@
 """vLLM OpenAI 兼容接口客户端。
 
-封装文本与图文 chat/completions 请求构造、图片 data URL 编码、
-重试和测试用 FakeVLLMClient。
+封装文本与图文 chat/completions 请求构造、图片 data URL 编码和重试。
 """
 
 from __future__ import annotations
@@ -75,19 +74,6 @@ class VLLMClient:
             "temperature": temperature,
             "max_tokens": max_tokens,
         }
-
-
-class FakeVLLMClient:
-    def __init__(self, answer: str = "fake answer", answers: list[str] | None = None) -> None:
-        self.answer = answer
-        self.answers = list(answers or [])
-        self.requests: list[dict[str, Any]] = []
-
-    def chat(self, prompt: str, image_path: str | Path | None = None, **kwargs: Any) -> dict[str, Any]:
-        self.requests.append({"prompt": prompt, "image_path": str(image_path) if image_path else None, **kwargs})
-        content = self.answers.pop(0) if self.answers else self.answer
-        return {"content": content, "raw": {"fake": True}}
-
 
 def encode_image_data_url(path: str | Path) -> str:
     image_path = Path(path)

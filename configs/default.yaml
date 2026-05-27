@@ -17,7 +17,7 @@ splits:
 
 mineru:
   mode: offline
-  cli_command: mineru
+  cli_command: env MINERU_MODEL_SOURCE=local MINERU_TOOLS_CONFIG_JSON=/home/zhoukai/code/project/ccks-multimodel-rag/configs/mineru_local.json mineru -b hybrid-auto-engine
   output_root: work/mineru
   error_log: work/logs/mineru_parse_errors.jsonl
   preferred_files:

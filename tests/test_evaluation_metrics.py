@@ -1,5 +1,10 @@
 from __future__ import annotations
 
+import json
+import subprocess
+import sys
+from pathlib import Path
+
 import pytest
 
 from ccks_rag.evaluation import evaluate_predictions
@@ -84,6 +89,43 @@ def test_duplicate_prediction_ids_fail() -> None:
             [{"id": 1, "answer": "a"}, {"id": 1, "answer": "b"}],
             bertscore_fn=lambda candidates, references: [1.0],
         )
+
+
+def test_eval_predictions_cli_filters_gold_by_doc_list(tmp_path: Path) -> None:
+    gold_path = tmp_path / "gold.jsonl"
+    pred_path = tmp_path / "predictions.jsonl"
+    doc_list_path = tmp_path / "val_docs.txt"
+    output_path = tmp_path / "metrics.json"
+    gold_path.write_text(
+        "\n".join(json.dumps(row, ensure_ascii=False) for row in _gold_rows()) + "\n",
+        encoding="utf-8",
+    )
+    pred_path.write_text("", encoding="utf-8")
+    doc_list_path.write_text("doc-b.pdf\n", encoding="utf-8")
+
+    subprocess.run(
+        [
+            sys.executable,
+            "scripts/eval_predictions.py",
+            "--config",
+            "configs/default.yaml",
+            "--gold",
+            str(gold_path),
+            "--pred",
+            str(pred_path),
+            "--doc-list",
+            str(doc_list_path),
+            "--output",
+            str(output_path),
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+
+    metrics = json.loads(output_path.read_text(encoding="utf-8"))
+    assert metrics["gold_count"] == 1
+    assert metrics["missing_count"] == 1
 
 
 def _gold_rows() -> list[dict[str, object]]:

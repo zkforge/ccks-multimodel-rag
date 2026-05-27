@@ -1,16 +1,18 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 import pytest
 
 from ccks_rag.config import load_config
 from ccks_rag.jsonl import read_jsonl, write_jsonl
+from ccks_rag.pipeline import PipelineRunner
+from ccks_rag.text_qa import TextQA
+from ccks_rag.visual_qa import VisualPageQA
 
 
 def test_contract_runner_writes_predictions_traces_and_metrics(tmp_path: Path) -> None:
-    from ccks_rag.pipeline import build_fake_runner
-
     input_path = tmp_path / "questions.jsonl"
     output_dir = tmp_path / "run"
     write_jsonl(
@@ -24,7 +26,7 @@ def test_contract_runner_writes_predictions_traces_and_metrics(tmp_path: Path) -
         ],
     )
 
-    runner = build_fake_runner(load_config("configs/default.yaml"))
+    runner = _build_runner(tmp_path, answer="液压控制")
     runner.run(input_path=input_path, split="train", output_dir=output_dir)
 
     assert (output_dir / "predictions.jsonl").exists()
@@ -33,13 +35,11 @@ def test_contract_runner_writes_predictions_traces_and_metrics(tmp_path: Path) -
     assert (output_dir / "config.yaml").exists()
 
     predictions = read_jsonl(output_dir / "predictions.jsonl")
-    assert predictions == [{"id": 1, "answer": "fake answer"}]
+    assert predictions == [{"id": 1, "answer": "液压控制"}]
     assert isinstance(predictions[0]["id"], int)
 
 
 def test_trace_contains_debug_contract(tmp_path: Path) -> None:
-    from ccks_rag.pipeline import build_fake_runner
-
     input_path = tmp_path / "questions.jsonl"
     output_dir = tmp_path / "run"
     write_jsonl(
@@ -53,7 +53,7 @@ def test_trace_contains_debug_contract(tmp_path: Path) -> None:
         ],
     )
 
-    runner = build_fake_runner(load_config("configs/default.yaml"))
+    runner = _build_runner(tmp_path, answer="部件A")
     runner.run(input_path=input_path, split="train", output_dir=output_dir)
 
     trace = read_jsonl(output_dir / "traces.jsonl")[0]
@@ -71,8 +71,6 @@ def test_trace_contains_debug_contract(tmp_path: Path) -> None:
 
 
 def test_contract_runner_does_not_read_test_answers(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    from ccks_rag.pipeline import build_fake_runner
-
     input_path = tmp_path / "test.jsonl"
     output_dir = tmp_path / "run"
     write_jsonl(
@@ -95,11 +93,11 @@ def test_contract_runner_does_not_read_test_answers(tmp_path: Path, monkeypatch:
 
     monkeypatch.setattr(Path, "open", guarded_open)
 
-    runner = build_fake_runner(load_config("configs/default.yaml"))
+    runner = _build_runner(tmp_path, answer="液压控制")
     runner.run(input_path=input_path, split="test", output_dir=output_dir)
 
     predictions = read_jsonl(output_dir / "predictions.jsonl")
-    assert predictions == [{"id": 3, "answer": "fake answer"}]
+    assert predictions == [{"id": 3, "answer": "液压控制"}]
 
 
 def test_vllm_runner_uses_configured_reranker(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -112,16 +110,71 @@ def test_vllm_runner_uses_configured_reranker(monkeypatch: pytest.MonkeyPatch) -
     reranker = object()
     calls: dict[str, object] = {}
 
-    def fake_build_reranker(received_config: dict[str, object], fake: bool = False) -> object:
+    def record_build_reranker(received_config: dict[str, object]) -> object:
         calls["config"] = received_config
-        calls["fake"] = fake
         return reranker
 
-    monkeypatch.setattr(pipeline, "build_index_retriever", lambda config, fake_embedding=False: pipeline.FakeRetriever())
-    monkeypatch.setattr(pipeline, "build_reranker", fake_build_reranker)
+    monkeypatch.setattr(pipeline, "build_index_retriever", lambda config: _Retriever())
+    monkeypatch.setattr(pipeline, "build_reranker", record_build_reranker)
 
     runner = pipeline.build_vllm_runner(config)
 
     assert runner.text_qa is not None
     assert runner.text_qa.reranker is reranker
-    assert calls == {"config": config, "fake": False}
+    assert calls == {"config": config}
+
+
+class _Client:
+    def __init__(self, answer: str) -> None:
+        self.answer = answer
+
+    def chat(self, prompt: str, image_path: str | Path | None = None, **kwargs: Any) -> dict[str, Any]:
+        return {"content": f"答案：{self.answer}", "raw": {"model": "local-test"}}
+
+
+class _Retriever:
+    def retrieve(self, question: str, split: str, document: str, top_k: int) -> list[dict[str, Any]]:
+        return [
+            {
+                "chunk_id": f"{split}:{document}:p0001:block_text:0000",
+                "split": split,
+                "document": document,
+                "text": "该装置的主要功能是液压控制。",
+                "score": 1.0,
+            }
+        ][:top_k]
+
+
+class _Reranker:
+    def rerank(self, question: str, candidates: list[dict[str, Any]], top_k: int) -> list[dict[str, Any]]:
+        return candidates[:top_k]
+
+
+class _EvidenceBuilder:
+    def __init__(self, image_path: Path) -> None:
+        self.image_path = image_path
+
+    def build_for_page(self, item: dict[str, Any], split: str, page: int) -> dict[str, Any]:
+        return {
+            "id": item["id"],
+            "split": split,
+            "document": item["document"],
+            "question": item["question"],
+            "page": page,
+            "image_path": str(self.image_path),
+            "page_text": "目标页文本",
+        }
+
+
+def _build_runner(tmp_path: Path, answer: str) -> PipelineRunner:
+    config = load_config("configs/default.yaml")
+    client = _Client(answer)
+    image_path = tmp_path / "page.jpg"
+    image_path.write_bytes(b"jpeg")
+    return PipelineRunner(
+        config=config,
+        retriever=_Retriever(),
+        evidence_builder=_EvidenceBuilder(image_path),  # type: ignore[arg-type]
+        visual_qa=VisualPageQA(client=client, config=config),
+        text_qa=TextQA(client=client, reranker=_Reranker(), config=config),
+    )

@@ -22,6 +22,7 @@ dependencies = [
   "transformers>=4.40,<5",
   "httpx>=0.27,<1",
   "mineru[pipeline]>=3.2,<3.3",
+  "accelerate>=0.26,<2",
 ]
 
 [project.optional-dependencies]

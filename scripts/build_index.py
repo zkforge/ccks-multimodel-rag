@@ -16,10 +16,10 @@ sys.path.insert(0, str(ROOT / "src"))
 from ccks_rag.bm25_store import BM25Store
 from ccks_rag.chunking import build_document_chunks, upsert_chunks
 from ccks_rag.config import load_config
+from ccks_rag.documents import load_doc_list
 from ccks_rag.embeddings import build_embedding_model
 from ccks_rag.milvus_store import DenseVectorStore
 from ccks_rag.mineru import build_tasks
-from ccks_rag.smoke import load_doc_list
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -29,14 +29,13 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--doc-list", help="只构建该文件列出的 document")
     parser.add_argument("--limit-docs", type=int)
     parser.add_argument("--mode", default="dense", choices=["dense", "hybrid"])
-    parser.add_argument("--fake-embedding", action="store_true", help="使用 deterministic fake embedding")
     return parser
 
 
 def main() -> int:
     args = build_parser().parse_args()
     config = load_config(args.config)
-    embedding_model = build_embedding_model(config, fake=args.fake_embedding)
+    embedding_model = build_embedding_model(config)
     chunk_path = Path(config["chunks"]["output_path"])
     vector_store = DenseVectorStore(config["retrieval"]["database_path"])
     sparse_store = BM25Store(config["retrieval"]["bm25_index_path"]) if args.mode == "hybrid" else None

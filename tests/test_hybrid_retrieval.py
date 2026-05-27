@@ -58,8 +58,8 @@ def test_hybrid_keeps_source_scores_for_trace(tmp_path: Path) -> None:
 
 def test_chinese_tokenization_uses_jieba(monkeypatch) -> None:
     calls = []
-    fake_jieba = types.SimpleNamespace(cut=lambda text: calls.append(text) or ["液压泵", "阀门"])
-    monkeypatch.setitem(sys.modules, "jieba", fake_jieba)
+    jieba_module = types.SimpleNamespace(cut=lambda text: calls.append(text) or ["液压泵", "阀门"])
+    monkeypatch.setitem(sys.modules, "jieba", jieba_module)
 
     tokens = tokenize_chinese("液压泵阀门")
 

@@ -47,10 +47,10 @@ def test_failed_parse_is_logged(tmp_path: Path) -> None:
     )
     error_log = tmp_path / "logs" / "mineru_parse_errors.jsonl"
 
-    def fake_runner(*args, **kwargs):
+    def failing_runner(*args, **kwargs):
         return subprocess.CompletedProcess(args=args[0], returncode=2, stdout="", stderr="boom")
 
-    failures = run_mineru_tasks([task], "mineru", error_log, runner=fake_runner)
+    failures = run_mineru_tasks([task], "mineru", error_log, runner=failing_runner)
 
     assert len(failures) == 1
     rows = read_jsonl(error_log)

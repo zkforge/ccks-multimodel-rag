@@ -7,7 +7,7 @@ vLLM 调用、答案清洗、trace 记录和运行产物落盘。
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol
 
 from ccks_rag.bm25_store import BM25Store, HybridRetriever
 from ccks_rag.config import dump_config
@@ -15,7 +15,6 @@ from ccks_rag.embeddings import build_embedding_model
 from ccks_rag.evidence import EvidenceBuilder
 from ccks_rag.jsonl import read_jsonl, write_jsonl
 from ccks_rag.milvus_store import DenseRetriever, DenseVectorStore
-from ccks_rag.postprocess import clean_answer
 from ccks_rag.reranker import build_reranker
 from ccks_rag.router import route_question
 from ccks_rag.text_qa import TextQA
@@ -23,42 +22,22 @@ from ccks_rag.visual_qa import VisualPageQA
 from ccks_rag.vllm_client import VLLMClient
 
 
-class FakeRetriever:
+class Retriever(Protocol):
     def retrieve(self, question: str, split: str, document: str, top_k: int) -> list[dict[str, Any]]:
-        if top_k <= 0:
-            return []
-        return [
-            {
-                "chunk_id": f"fake:{split}:{document}:0000",
-                "split": split,
-                "document": document,
-                "text": f"fake evidence for {question}",
-                "score": 1.0,
-            }
-        ]
-
-
-class FakeGenerator:
-    def __init__(self, answer: str = "fake answer") -> None:
-        self.answer = answer
-
-    def generate(self, question: str, evidence: list[dict[str, Any]], route: dict[str, Any]) -> str:
-        return self.answer
+        ...
 
 
 class PipelineRunner:
     def __init__(
         self,
         config: dict[str, Any],
-        retriever: FakeRetriever | None = None,
-        generator: FakeGenerator | None = None,
+        retriever: Retriever,
         evidence_builder: EvidenceBuilder | None = None,
         visual_qa: VisualPageQA | None = None,
         text_qa: TextQA | None = None,
     ) -> None:
         self.config = config
-        self.retriever = retriever or FakeRetriever()
-        self.generator = generator or FakeGenerator()
+        self.retriever = retriever
         self.evidence_builder = evidence_builder
         self.visual_qa = visual_qa
         self.text_qa = text_qa
@@ -143,6 +122,9 @@ class PipelineRunner:
             }
             return prediction, trace
 
+        if route["needs_image"]:
+            raise RuntimeError(f"视觉问答组件未初始化，无法处理 route={route['type']}")
+
         if route["type"] == "text_qa" and self.text_qa:
             text_result = self.text_qa.answer(question, evidence)
             prediction = {"id": row["id"], "answer": text_result.answer}
@@ -162,29 +144,10 @@ class PipelineRunner:
             }
             return prediction, trace
 
-        raw_answer = self.generator.generate(question, evidence, route)
-        final_answer = clean_answer(raw_answer, str(route["type"]))
-
-        prediction = {"id": row["id"], "answer": final_answer}
-        trace = {
-            "id": row["id"],
-            "split": split,
-            "document": document,
-            "question": question,
-            "route": route["type"],
-            "raw_answer": raw_answer,
-            "final_answer": final_answer,
-            "retry_count": 0,
-            "retrieved_chunk_ids": [item["chunk_id"] for item in evidence],
-        }
-        return prediction, trace
+        raise RuntimeError(f"文本问答组件未初始化，无法处理 route={route['type']}")
 
 
-def build_fake_runner(config: dict[str, Any]) -> PipelineRunner:
-    return PipelineRunner(config=config, retriever=FakeRetriever(), generator=FakeGenerator())
-
-
-def build_vllm_runner(config: dict[str, Any], fake_embedding: bool = False) -> PipelineRunner:
+def build_vllm_runner(config: dict[str, Any]) -> PipelineRunner:
     vllm_config = config.get("vllm", {})
     client = VLLMClient(
         base_url=str(vllm_config.get("base_url", "http://127.0.0.1:8000/v1")),
@@ -193,19 +156,18 @@ def build_vllm_runner(config: dict[str, Any], fake_embedding: bool = False) -> P
         timeout=float(vllm_config.get("timeout", 120)),
         max_retries=int(vllm_config.get("max_retries", 1)),
     )
-    retriever = build_index_retriever(config, fake_embedding=fake_embedding)
+    retriever = build_index_retriever(config)
     return PipelineRunner(
         config=config,
         retriever=retriever,
-        generator=FakeGenerator(),
         evidence_builder=EvidenceBuilder(config),
         visual_qa=VisualPageQA(client=client, config=config),
         text_qa=TextQA(client=client, reranker=build_reranker(config), config=config),
     )
 
 
-def build_index_retriever(config: dict[str, Any], fake_embedding: bool = False) -> Any:
-    embedding_model = build_embedding_model(config, fake=fake_embedding)
+def build_index_retriever(config: dict[str, Any]) -> Any:
+    embedding_model = build_embedding_model(config)
     dense = DenseRetriever(DenseVectorStore(config["retrieval"]["database_path"]), embedding_model)
     if str(config.get("retrieval", {}).get("backend", "dense")) != "hybrid":
         return dense

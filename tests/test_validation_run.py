@@ -1,19 +1,24 @@
 from __future__ import annotations
 
+import importlib.util
 from pathlib import Path
+from typing import Any
 
+from PIL import Image
 import pytest
 
 from ccks_rag.config import load_config
 from ccks_rag.jsonl import read_jsonl, write_jsonl
-from ccks_rag.pipeline import build_fake_runner
+from ccks_rag.pipeline import PipelineRunner
+from ccks_rag.text_qa import TextQA
+from ccks_rag.visual_qa import VisualPageQA
 
 
 def test_val_run_uses_doc_list_only(tmp_path: Path) -> None:
     input_path = _write_questions(tmp_path)
     output_dir = tmp_path / "run"
 
-    build_fake_runner(load_config("configs/default.yaml")).run(
+    _build_runner(tmp_path).run(
         input_path=input_path,
         split="train",
         output_dir=output_dir,
@@ -28,7 +33,7 @@ def test_val_run_outputs_predictions_traces_and_metrics(tmp_path: Path) -> None:
     input_path = _write_questions(tmp_path)
     output_dir = tmp_path / "run"
 
-    build_fake_runner(load_config("configs/default.yaml")).run(
+    _build_runner(tmp_path).run(
         input_path=input_path,
         split="train",
         output_dir=output_dir,
@@ -44,7 +49,7 @@ def test_val_run_metrics_include_route_breakdown(tmp_path: Path) -> None:
     input_path = _write_questions(tmp_path)
     output_dir = tmp_path / "run"
 
-    build_fake_runner(load_config("configs/default.yaml")).run(
+    _build_runner(tmp_path).run(
         input_path=input_path,
         split="train",
         output_dir=output_dir,
@@ -66,12 +71,24 @@ def test_val_run_never_reads_test_answers(tmp_path: Path, monkeypatch: pytest.Mo
         return original_open(self, *args, **kwargs)
 
     monkeypatch.setattr(Path, "open", guarded_open)
-    build_fake_runner(load_config("configs/default.yaml")).run(
+    _build_runner(tmp_path).run(
         input_path=input_path,
         split="train",
         output_dir=tmp_path / "run",
         doc_filter={"doc-a.pdf"},
     )
+
+
+def test_run_infer_can_override_retrieval_backend_to_hybrid(tmp_path: Path) -> None:
+    spec = importlib.util.spec_from_file_location("run_infer", Path("scripts/run_infer.py"))
+    if spec is None or spec.loader is None:
+        raise AssertionError("无法加载 scripts/run_infer.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+
+    config = module.load_runtime_config("configs/default.yaml", retrieval_mode="hybrid")
+
+    assert config["retrieval"]["backend"] == "hybrid"
 
 
 def _write_questions(tmp_path: Path) -> Path:
@@ -84,3 +101,56 @@ def _write_questions(tmp_path: Path) -> Path:
         ],
     )
     return path
+
+
+class _Client:
+    def chat(self, prompt: str, image_path: str | Path | None = None, **kwargs: Any) -> dict[str, Any]:
+        return {"content": "答案：液压控制", "raw": {"model": "local-test"}}
+
+
+class _Retriever:
+    def retrieve(self, question: str, split: str, document: str, top_k: int) -> list[dict[str, Any]]:
+        return [
+            {
+                "chunk_id": f"{split}:{document}:p0001:block_text:0000",
+                "split": split,
+                "document": document,
+                "text": "该装置的主要功能是液压控制。",
+                "score": 1.0,
+            }
+        ][:top_k]
+
+
+class _Reranker:
+    def rerank(self, question: str, candidates: list[dict[str, Any]], top_k: int) -> list[dict[str, Any]]:
+        return candidates[:top_k]
+
+
+class _EvidenceBuilder:
+    def __init__(self, image_path: Path) -> None:
+        self.image_path = image_path
+
+    def build_for_page(self, item: dict[str, Any], split: str, page: int) -> dict[str, Any]:
+        return {
+            "id": item["id"],
+            "split": split,
+            "document": item["document"],
+            "question": item["question"],
+            "page": page,
+            "image_path": str(self.image_path),
+            "page_text": "目标页文本",
+        }
+
+
+def _build_runner(tmp_path: Path) -> PipelineRunner:
+    config = load_config("configs/default.yaml")
+    image_path = tmp_path / "page.jpg"
+    Image.new("RGB", (8, 8), color=(255, 255, 255)).save(image_path, format="JPEG")
+    client = _Client()
+    return PipelineRunner(
+        config=config,
+        retriever=_Retriever(),
+        evidence_builder=_EvidenceBuilder(image_path),  # type: ignore[arg-type]
+        visual_qa=VisualPageQA(client=client, config=config),
+        text_qa=TextQA(client=client, reranker=_Reranker(), config=config),
+    )

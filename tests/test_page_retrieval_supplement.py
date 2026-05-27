@@ -3,9 +3,10 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+from PIL import Image
+
 from ccks_rag.pipeline import PipelineRunner
 from ccks_rag.visual_qa import VisualPageQA
-from ccks_rag.vllm_client import FakeVLLMClient
 
 
 def test_explicit_page_is_not_overridden_by_retrieval(tmp_path: Path) -> None:
@@ -21,7 +22,7 @@ def test_explicit_page_is_not_overridden_by_retrieval(tmp_path: Path) -> None:
 
 def test_page_component_uses_page_text_and_topk_chunks(tmp_path: Path) -> None:
     retriever = _Retriever([_chunk("train", "doc.pdf", page=7, index=index) for index in range(5)])
-    client = FakeVLLMClient(answer="答案：部件A")
+    client = _StaticClient(answer="答案：部件A")
     runner = _runner(tmp_path, retriever, client)
 
     _, trace = runner.run_one({"id": 1, "document": "doc.pdf", "question": "第7页中编号1影响哪个部件？"}, "train")
@@ -84,15 +85,15 @@ class _Retriever:
         ][:top_k]
 
 
-def _runner(tmp_path: Path, retriever: _Retriever, client: FakeVLLMClient | None = None) -> PipelineRunner:
+def _runner(tmp_path: Path, retriever: _Retriever, client: "_StaticClient | None" = None) -> PipelineRunner:
     image_path = tmp_path / "page.jpg"
-    image_path.write_bytes(b"fake-image")
+    Image.new("RGB", (8, 8), color=(255, 255, 255)).save(image_path, format="JPEG")
     config = {"vllm": {"max_retries": 0, "temperature": 0, "max_tokens": 128}, "generation": {"retry_on_too_long_chars": 80}}
     return PipelineRunner(
         config=config,
         retriever=retriever,  # type: ignore[arg-type]
         evidence_builder=_EvidenceBuilder(image_path),  # type: ignore[arg-type]
-        visual_qa=VisualPageQA(client=client or FakeVLLMClient(answer="答案：部件A"), config=config),
+        visual_qa=VisualPageQA(client=client or _StaticClient(answer="答案：部件A"), config=config),
     )
 
 
@@ -105,3 +106,13 @@ def _chunk(split: str, document: str, page: int, index: int = 0) -> dict[str, An
         "text": f"{document} 第{page}页补充文本 {index}",
         "score": 1.0,
     }
+
+
+class _StaticClient:
+    def __init__(self, answer: str) -> None:
+        self.answer = answer
+        self.requests: list[dict[str, Any]] = []
+
+    def chat(self, prompt: str, image_path: str | Path | None = None, **kwargs: Any) -> dict[str, Any]:
+        self.requests.append({"prompt": prompt, "image_path": str(image_path) if image_path else None, **kwargs})
+        return {"content": self.answer, "raw": {"model": "local-test"}}

@@ -14,11 +14,11 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 from ccks_rag.config import load_config
+from ccks_rag.documents import load_doc_list
 from ccks_rag.evidence import EvidenceBuilder
 from ccks_rag.jsonl import read_jsonl, write_jsonl
 from ccks_rag.pipeline import select_rows
 from ccks_rag.router import extract_page_number
-from ccks_rag.smoke import load_doc_list
 
 
 def build_parser() -> argparse.ArgumentParser:

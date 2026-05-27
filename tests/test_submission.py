@@ -1,13 +1,14 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 import pytest
 
-from ccks_rag.config import load_config
 from ccks_rag.jsonl import read_jsonl, write_jsonl
-from ccks_rag.pipeline import build_fake_runner
+from ccks_rag.pipeline import PipelineRunner
 from ccks_rag.submission import export_submission, validate_submission_rows
+from ccks_rag.text_qa import TextQA
 
 
 def test_submission_contains_only_numeric_id_and_answer() -> None:
@@ -31,7 +32,7 @@ def test_test_inference_refuses_to_read_answers_file(tmp_path: Path, monkeypatch
         return original_open(self, *args, **kwargs)
 
     monkeypatch.setattr(Path, "open", guarded_open)
-    build_fake_runner(load_config("configs/default.yaml")).run(input_path, split="test", output_dir=tmp_path / "run")
+    _build_runner().run(input_path, split="test", output_dir=tmp_path / "run")
 
 
 def test_resume_skips_completed_ids(tmp_path: Path) -> None:
@@ -40,7 +41,7 @@ def test_resume_skips_completed_ids(tmp_path: Path) -> None:
     write_jsonl(output_dir / "predictions.jsonl", [{"id": 1, "answer": "done"}])
     write_jsonl(output_dir / "traces.jsonl", [{"id": 1, "route": "text_qa"}])
 
-    build_fake_runner(load_config("configs/default.yaml")).run(input_path, split="test", output_dir=output_dir, resume=True)
+    _build_runner().run(input_path, split="test", output_dir=output_dir, resume=True)
 
     predictions = read_jsonl(output_dir / "predictions.jsonl")
     assert [row["id"] for row in predictions] == [1, 2]
@@ -73,3 +74,35 @@ def _write_test_questions(tmp_path: Path) -> Path:
         ],
     )
     return path
+
+
+class _Client:
+    def chat(self, prompt: str, image_path: str | Path | None = None, **kwargs: Any) -> dict[str, Any]:
+        return {"content": "答案：液压控制", "raw": {"model": "local-test"}}
+
+
+class _Retriever:
+    def retrieve(self, question: str, split: str, document: str, top_k: int) -> list[dict[str, Any]]:
+        return [
+            {
+                "chunk_id": f"{split}:{document}:p0001:block_text:0000",
+                "split": split,
+                "document": document,
+                "text": "该装置的主要功能是液压控制。",
+                "score": 1.0,
+            }
+        ][:top_k]
+
+
+class _Reranker:
+    def rerank(self, question: str, candidates: list[dict[str, Any]], top_k: int) -> list[dict[str, Any]]:
+        return candidates[:top_k]
+
+
+def _build_runner() -> PipelineRunner:
+    config = {"retrieval": {"rerank_top_k": 2}, "vllm": {"max_retries": 0}, "generation": {"retry_on_too_long_chars": 80}}
+    return PipelineRunner(
+        config=config,
+        retriever=_Retriever(),
+        text_qa=TextQA(client=_Client(), reranker=_Reranker(), config=config),
+    )
