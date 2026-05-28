@@ -1,4 +1,5 @@
 work/
+output/
 data/*/documents/
 data/test/answers.jsonl
 __pycache__/

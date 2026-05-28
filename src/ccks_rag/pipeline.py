@@ -13,7 +13,7 @@ from ccks_rag.bm25_store import BM25Store, HybridRetriever
 from ccks_rag.config import dump_config
 from ccks_rag.embeddings import build_embedding_model
 from ccks_rag.evidence import EvidenceBuilder
-from ccks_rag.jsonl import read_jsonl, write_jsonl
+from ccks_rag.jsonl import append_jsonl, read_jsonl, write_jsonl
 from ccks_rag.milvus_store import DenseRetriever, DenseVectorStore
 from ccks_rag.reranker import build_reranker
 from ccks_rag.router import route_question
@@ -51,6 +51,9 @@ class PipelineRunner:
         route_filter: set[str] | None = None,
         doc_filter: set[str] | None = None,
         resume: bool = False,
+        progress_every: int = 10,
+        incremental_write: bool = True,
+        continue_on_error: bool = False,
     ) -> dict[str, Path]:
         rows = select_rows(read_jsonl(input_path), limit_docs=limit_docs, route_filter=route_filter, doc_filter=doc_filter)
         run_dir = Path(output_dir)
@@ -61,15 +64,40 @@ class PipelineRunner:
         completed_ids = {row["id"] for row in existing_predictions}
         predictions: list[dict[str, Any]] = list(existing_predictions)
         traces: list[dict[str, Any]] = list(existing_traces)
-
-        for row in rows:
-            if row["id"] in completed_ids:
-                continue
-            prediction, trace = self.run_one(row, split)
-            predictions.append(prediction)
-            traces.append(trace)
+        pending_rows = [row for row in rows if row["id"] not in completed_ids]
+        total_rows = len(rows)
+        skipped_count = total_rows - len(pending_rows)
 
         run_dir.mkdir(parents=True, exist_ok=True)
+        if incremental_write and not resume:
+            write_jsonl(predictions_path, [])
+            write_jsonl(traces_path, [])
+
+        if progress_every > 0:
+            print(
+                f"progress: start total={total_rows} pending={len(pending_rows)} skipped={skipped_count}",
+                flush=True,
+            )
+
+        for index, row in enumerate(pending_rows, start=1):
+            try:
+                prediction, trace = self.run_one(row, split)
+            except Exception as exc:
+                if not continue_on_error:
+                    raise
+                prediction, trace = build_failed_result(row, split, exc)
+            predictions.append(prediction)
+            traces.append(trace)
+            if incremental_write:
+                append_jsonl(predictions_path, [prediction])
+                append_jsonl(traces_path, [trace])
+            if progress_every > 0 and (index % progress_every == 0 or index == len(pending_rows)):
+                done_count = skipped_count + index
+                print(
+                    f"progress: done={done_count}/{total_rows} current_id={row['id']} new={index}/{len(pending_rows)}",
+                    flush=True,
+                )
+
         metrics_path = run_dir / "metrics.json"
         config_path = run_dir / "config.yaml"
 
@@ -215,3 +243,26 @@ def contract_metrics(predictions: list[dict[str, Any]], traces: list[dict[str, A
         "routes": sorted({str(trace["route"]) for trace in traces}),
         "by_route": by_route,
     }
+
+
+def build_failed_result(row: dict[str, Any], split: str, exc: Exception) -> tuple[dict[str, Any], dict[str, Any]]:
+    question = str(row.get("question", ""))
+    route = route_question(question)
+    prediction = {"id": row["id"], "answer": ""}
+    trace = {
+        "id": row["id"],
+        "split": split,
+        "document": str(row.get("document", "")),
+        "question": question,
+        "route": str(route["type"]),
+        "status": "failed",
+        "raw_answer": "",
+        "final_answer": "",
+        "retry_count": 0,
+        "retrieved_chunk_ids": [],
+        "retrieval_top_k": route.get("retrieval_top_k"),
+        "page": route.get("page"),
+        "error_type": type(exc).__name__,
+        "error_message": str(exc),
+    }
+    return prediction, trace

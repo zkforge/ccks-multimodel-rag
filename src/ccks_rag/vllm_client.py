@@ -45,7 +45,10 @@ class VLLMClient:
                         json=payload,
                         headers={"Authorization": f"Bearer {self.api_key}"},
                     )
-                    response.raise_for_status()
+                    if response.is_error:
+                        raise RuntimeError(
+                            f"HTTP {response.status_code} {response.reason_phrase}: {response.text[:1000]}"
+                        )
                     data = response.json()
                     content = data["choices"][0]["message"]["content"]
                     return {"content": content, "raw": data}

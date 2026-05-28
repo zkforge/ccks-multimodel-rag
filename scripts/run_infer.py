@@ -28,6 +28,13 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--retrieval-mode", choices=["dense", "hybrid"], help="覆盖配置中的 retrieval.backend")
     parser.add_argument("--route-filter", help="逗号分隔的 route 类型列表，例如 page_spatial,page_component")
     parser.add_argument("--resume", action="store_true", help="跳过 output-dir 中 predictions.jsonl 已完成的 id")
+    parser.add_argument("--progress-every", type=int, default=10, help="每处理 N 条打印一次进度；设为 0 可关闭")
+    parser.add_argument(
+        "--no-incremental-write",
+        action="store_true",
+        help="关闭逐条追加写 predictions.jsonl 和 traces.jsonl，恢复为结束后统一落盘",
+    )
+    parser.add_argument("--continue-on-error", action="store_true", help="单条推理失败时写入失败 trace 并继续后续问题")
     parser.add_argument("--output-dir", required=True)
     return parser
 
@@ -53,6 +60,9 @@ def main() -> int:
         route_filter=route_filter,
         doc_filter=doc_filter,
         resume=args.resume,
+        progress_every=args.progress_every,
+        incremental_write=not args.no_incremental_write,
+        continue_on_error=args.continue_on_error,
     )
     for name, path in outputs.items():
         print(f"{name}: {path}")

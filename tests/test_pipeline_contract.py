@@ -102,6 +102,70 @@ def test_contract_runner_does_not_read_test_answers(tmp_path: Path, monkeypatch:
     assert predictions == [{"id": 3, "answer": "液压控制"}]
 
 
+def test_runner_resumes_and_reports_incremental_progress(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    input_path = tmp_path / "questions.jsonl"
+    output_dir = tmp_path / "run"
+    write_jsonl(
+        input_path,
+        [
+            {
+                "id": 1,
+                "document": "doc.pdf",
+                "question": "根据专利文本，该装置的主要功能是什么？",
+            },
+            {
+                "id": 2,
+                "document": "doc.pdf",
+                "question": "根据专利文本，该装置包括什么？",
+            },
+        ],
+    )
+    write_jsonl(output_dir / "predictions.jsonl", [{"id": 1, "answer": "已完成"}])
+    write_jsonl(output_dir / "traces.jsonl", [{"id": 1, "route": "text_qa"}])
+
+    runner = _build_runner(tmp_path, answer="液压控制")
+    runner.run(input_path=input_path, split="train", output_dir=output_dir, resume=True, progress_every=1)
+
+    predictions = read_jsonl(output_dir / "predictions.jsonl")
+    traces = read_jsonl(output_dir / "traces.jsonl")
+    captured = capsys.readouterr().out
+
+    assert predictions == [{"id": 1, "answer": "已完成"}, {"id": 2, "answer": "液压控制"}]
+    assert [trace["id"] for trace in traces] == [1, 2]
+    assert "progress: start total=2 pending=1 skipped=1" in captured
+    assert "progress: done=2/2 current_id=2 new=1/1" in captured
+
+
+def test_runner_can_continue_after_single_row_error(tmp_path: Path) -> None:
+    input_path = tmp_path / "questions.jsonl"
+    output_dir = tmp_path / "run"
+    write_jsonl(
+        input_path,
+        [
+            {"id": 1, "document": "doc.pdf", "question": "根据专利文本，该装置的主要功能是什么？"},
+            {"id": 2, "document": "doc.pdf", "question": "根据专利文本，该装置包括什么？"},
+        ],
+    )
+    runner = _build_runner(tmp_path, answer="液压控制")
+    original_run_one = runner.run_one
+
+    def fail_first(row: dict[str, Any], split: str) -> tuple[dict[str, Any], dict[str, Any]]:
+        if row["id"] == 1:
+            raise RuntimeError("模拟单条失败")
+        return original_run_one(row, split)
+
+    runner.run_one = fail_first  # type: ignore[method-assign]
+    runner.run(input_path=input_path, split="train", output_dir=output_dir, continue_on_error=True)
+
+    predictions = read_jsonl(output_dir / "predictions.jsonl")
+    traces = read_jsonl(output_dir / "traces.jsonl")
+
+    assert predictions == [{"id": 1, "answer": ""}, {"id": 2, "answer": "液压控制"}]
+    assert traces[0]["status"] == "failed"
+    assert traces[0]["error_message"] == "模拟单条失败"
+    assert traces[1]["id"] == 2
+
+
 def test_vllm_runner_uses_configured_reranker(monkeypatch: pytest.MonkeyPatch) -> None:
     from ccks_rag import pipeline
 

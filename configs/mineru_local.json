@@ -1,5 +1,6 @@
 {
   "models-dir": {
+    "pipeline": "/home/zhoukai/.cache/modelscope/hub/models/OpenDataLab/PDF-Extract-Kit-1___0",
     "vlm": "/home/zhoukai/code/project/ccks-multimodel-rag/models/mineru/MinerU2.5-Pro-2605-1.2B"
   }
 }

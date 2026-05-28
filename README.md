@@ -151,38 +151,57 @@ work/splits/val_docs.txt
 
 ### 3. 运行 MinerU 解析 PDF
 
-解析训练文档：
+推荐使用常驻 `mineru-api` 复用已加载的本地模型，避免每个 PDF 都重新启动 VLM。以下命令假设 CUDA 环境在 `.venv-vllm312`，本地模型配置在 `configs/mineru_local.json`，并从仓库根目录执行。
+
+先启动 MinerU API：
 
 ```bash
-python scripts/run_mineru.py \
-  --config configs/default.yaml \
-  --split train
+MINERU_CONFIG="$PWD/configs/mineru_local.json"
+
+env MINERU_MODEL_SOURCE=local \
+  MINERU_TOOLS_CONFIG_JSON="$MINERU_CONFIG" \
+  MINERU_API_MAX_CONCURRENT_REQUESTS=1 \
+  .venv-vllm312/bin/mineru-api \
+    --host 127.0.0.1 \
+    --port 38652 \
+    --enable-vlm-preload true
 ```
 
-解析测试文档：
+另开一个终端执行全量解析：
 
 ```bash
-python scripts/run_mineru.py \
+MINERU_CONFIG="$PWD/configs/mineru_local.json"
+MINERU_CLI="env MINERU_MODEL_SOURCE=local MINERU_TOOLS_CONFIG_JSON=$MINERU_CONFIG .venv-vllm312/bin/mineru --api-url http://127.0.0.1:38652 -b hybrid-auto-engine"
+
+.venv-vllm312/bin/python scripts/run_mineru.py \
   --config configs/default.yaml \
-  --split test
+  --split train \
+  --cli-command "$MINERU_CLI"
+
+.venv-vllm312/bin/python scripts/run_mineru.py \
+  --config configs/default.yaml \
+  --split test \
+  --cli-command "$MINERU_CLI"
 ```
 
 如果需要重跑已存在输出：
 
 ```bash
-python scripts/run_mineru.py \
+.venv-vllm312/bin/python scripts/run_mineru.py \
   --config configs/default.yaml \
   --split train \
-  --force
+  --force \
+  --cli-command "$MINERU_CLI"
 ```
 
 如果只重试失败文档：
 
 ```bash
-python scripts/run_mineru.py \
+.venv-vllm312/bin/python scripts/run_mineru.py \
   --config configs/default.yaml \
   --split train \
-  --retry-failed
+  --retry-failed \
+  --cli-command "$MINERU_CLI"
 ```
 
 失败日志默认写入：
@@ -277,14 +296,20 @@ work/bm25/bm25_index.pkl
 
 `scripts/run_infer.py` 调用的是 OpenAI 兼容 `/v1/chat/completions` 接口。服务名必须和 `configs/default.yaml` 的 `vllm.model` 一致。
 
-示例：
+本机当前使用 `.venv-vllm312` 启动 32B Qwen2.5-VL 合并权重，建议放在 tmux 后台运行：
 
 ```bash
-python -m vllm.entrypoints.openai.api_server \
-  --model /path/to/local/qwen-vl-model \
-  --served-model-name ccks-qwen-vl \
-  --host 127.0.0.1 \
-  --port 8000
+tmux new-session -d -s ccks_vllm \
+"cd /home/zhoukai/code/project/ccks-multimodel-rag && \
+CUDA_VISIBLE_DEVICES=1,2,3,4 .venv-vllm312/bin/vllm serve \
+/home/zhoukai/code/project/ccks2025/output/merged_qwen25_vl_32b_ckpt220/ \
+--served-model-name ccks-qwen-vl \
+--tensor-parallel-size 4 \
+--limit-mm-per-prompt '{\"image\":1}' \
+--max-model-len 12288 \
+--host 127.0.0.1 \
+--port 8000 \
+2>&1 | tee work/logs/vllm_serve312.log"
 ```
 
 如果使用不同地址或模型名，请同步修改：
@@ -295,12 +320,28 @@ vllm:
   model: ccks-qwen-vl
 ```
 
+检查服务是否就绪：
+
+```bash
+curl http://127.0.0.1:8000/v1/models
+```
+
+查看 vLLM 请求进度和日志：
+
+```bash
+grep -c 'POST /v1/chat/completions HTTP/1.1.*200 OK' work/logs/vllm_serve312.log
+tail -f work/logs/vllm_serve312.log
+tmux attach -t ccks_vllm
+```
+
+`scripts/run_infer.py` 默认会逐条追加写入 `predictions.jsonl` 和 `traces.jsonl`，并每 10 条打印一次进度。可用 `--progress-every N` 调整打印间隔；如需恢复为结束后统一落盘，可加 `--no-incremental-write`。
+
 ### 7. 验证集推理与评估
 
 在训练集的验证文档子集上推理：
 
 ```bash
-python scripts/run_infer.py \
+.venv-vllm312/bin/python scripts/run_infer.py \
   --config configs/default.yaml \
   --input data/train/train.jsonl \
   --doc-split train \
@@ -312,7 +353,7 @@ python scripts/run_infer.py \
 断点续跑：
 
 ```bash
-python scripts/run_infer.py \
+.venv-vllm312/bin/python scripts/run_infer.py \
   --config configs/default.yaml \
   --input data/train/train.jsonl \
   --doc-split train \
@@ -325,7 +366,7 @@ python scripts/run_infer.py \
 只跑某类路由，便于定位问题：
 
 ```bash
-python scripts/run_infer.py \
+.venv-vllm312/bin/python scripts/run_infer.py \
   --config configs/default.yaml \
   --input data/train/train.jsonl \
   --doc-split train \
@@ -338,7 +379,7 @@ python scripts/run_infer.py \
 评估验证集：
 
 ```bash
-python scripts/eval_predictions.py \
+.venv-vllm312/bin/python scripts/eval_predictions.py \
   --config configs/default.yaml \
   --pred work/runs/val_hybrid/predictions.jsonl \
   --gold data/train/train.jsonl \
@@ -348,12 +389,70 @@ python scripts/eval_predictions.py \
   --output work/runs/val_hybrid/metrics.json
 ```
 
-### 8. 全量测试集推理
+### 8. 训练子集推理与评估
+
+训练集切分后，`work/splits/train_docs.txt` 对应训练子集，`work/splits/val_docs.txt` 对应验证子集。当前切分下训练子集约 478 个问题，验证子集约 122 个问题。
+
+训练子集推理：
+
+```bash
+.venv-vllm312/bin/python scripts/run_infer.py \
+  --config configs/default.yaml \
+  --input data/train/train.jsonl \
+  --doc-split train \
+  --doc-list work/splits/train_docs.txt \
+  --retrieval-mode hybrid \
+  --resume \
+  --output-dir work/runs/train_hybrid
+```
+
+训练子集评估：
+
+```bash
+.venv-vllm312/bin/python scripts/eval_predictions.py \
+  --config configs/default.yaml \
+  --pred work/runs/train_hybrid/predictions.jsonl \
+  --gold data/train/train.jsonl \
+  --trace work/runs/train_hybrid/traces.jsonl \
+  --doc-list work/splits/train_docs.txt \
+  --strict-ids \
+  --output work/runs/train_hybrid/metrics.json
+```
+
+如果希望验证集跑完后自动接训练子集，可用后台 watcher：
+
+```bash
+nohup bash -lc '
+while pgrep -f "scripts/run_infer.py .*work/runs/val_hybrid" >/dev/null; do
+  sleep 60
+done
+
+CUDA_VISIBLE_DEVICES=0 .venv-vllm312/bin/python scripts/run_infer.py \
+  --config configs/default.yaml \
+  --input data/train/train.jsonl \
+  --doc-split train \
+  --doc-list work/splits/train_docs.txt \
+  --retrieval-mode hybrid \
+  --resume \
+  --output-dir work/runs/train_hybrid
+
+CUDA_VISIBLE_DEVICES=0 .venv-vllm312/bin/python scripts/eval_predictions.py \
+  --config configs/default.yaml \
+  --pred work/runs/train_hybrid/predictions.jsonl \
+  --gold data/train/train.jsonl \
+  --trace work/runs/train_hybrid/traces.jsonl \
+  --doc-list work/splits/train_docs.txt \
+  --strict-ids \
+  --output work/runs/train_hybrid/metrics.json
+' > work/logs/train_infer_eval.log 2>&1 &
+```
+
+### 9. 全量测试集推理
 
 测试集没有可用答案文件，推理命令不读取 `data/test/answers.jsonl`。
 
 ```bash
-python scripts/run_infer.py \
+.venv-vllm312/bin/python scripts/run_infer.py \
   --config configs/default.yaml \
   --input data/test/test.jsonl \
   --doc-split test \
@@ -364,7 +463,7 @@ python scripts/run_infer.py \
 断点续跑：
 
 ```bash
-python scripts/run_infer.py \
+.venv-vllm312/bin/python scripts/run_infer.py \
   --config configs/default.yaml \
   --input data/test/test.jsonl \
   --doc-split test \
@@ -382,12 +481,12 @@ work/runs/test_hybrid/metrics.json
 work/runs/test_hybrid/config.yaml
 ```
 
-### 9. 导出并校验提交文件
+### 10. 导出并校验提交文件
 
 导出提交：
 
 ```bash
-python scripts/export_submission.py \
+.venv-vllm312/bin/python scripts/export_submission.py \
   --input data/test/test.jsonl \
   --pred work/runs/test_hybrid/predictions.jsonl \
   --output work/runs/test_hybrid/submission.jsonl
@@ -396,7 +495,7 @@ python scripts/export_submission.py \
 校验字段、id 顺序和 trace 覆盖：
 
 ```bash
-python scripts/validate_submission.py \
+.venv-vllm312/bin/python scripts/validate_submission.py \
   --input data/test/test.jsonl \
   --submission work/runs/test_hybrid/submission.jsonl \
   --trace work/runs/test_hybrid/traces.jsonl
@@ -408,7 +507,7 @@ python scripts/validate_submission.py \
 {"id": 1, "answer": "答案文本"}
 ```
 
-### 10. 本地质量检查
+### 11. 本地质量检查
 
 代码改动后运行：
 
@@ -432,8 +531,15 @@ uv sync --extra dev
 
 python scripts/create_split.py --config configs/default.yaml
 
-python scripts/run_mineru.py --config configs/default.yaml --split train
-python scripts/run_mineru.py --config configs/default.yaml --split test
+MINERU_CONFIG="$PWD/configs/mineru_local.json"
+MINERU_CLI="env MINERU_MODEL_SOURCE=local MINERU_TOOLS_CONFIG_JSON=$MINERU_CONFIG .venv-vllm312/bin/mineru --api-url http://127.0.0.1:38652 -b hybrid-auto-engine"
+
+# 在另一个终端先启动：
+# env MINERU_MODEL_SOURCE=local MINERU_TOOLS_CONFIG_JSON="$MINERU_CONFIG" MINERU_API_MAX_CONCURRENT_REQUESTS=1 \
+#   .venv-vllm312/bin/mineru-api --host 127.0.0.1 --port 38652 --enable-vlm-preload true
+
+.venv-vllm312/bin/python scripts/run_mineru.py --config configs/default.yaml --split train --cli-command "$MINERU_CLI"
+.venv-vllm312/bin/python scripts/run_mineru.py --config configs/default.yaml --split test --cli-command "$MINERU_CLI"
 
 python scripts/prepare_data.py --config configs/default.yaml --split train --input data/train/train.jsonl --skip-missing-page
 python scripts/prepare_data.py --config configs/default.yaml --split test --input data/test/test.jsonl --skip-missing-page
@@ -441,10 +547,28 @@ python scripts/prepare_data.py --config configs/default.yaml --split test --inpu
 python scripts/build_index.py --config configs/default.yaml --split train --mode hybrid
 python scripts/build_index.py --config configs/default.yaml --split test --mode hybrid
 
-python scripts/run_infer.py --config configs/default.yaml --input data/train/train.jsonl --doc-split train --doc-list work/splits/val_docs.txt --retrieval-mode hybrid --output-dir work/runs/val_hybrid
-python scripts/eval_predictions.py --config configs/default.yaml --pred work/runs/val_hybrid/predictions.jsonl --gold data/train/train.jsonl --trace work/runs/val_hybrid/traces.jsonl --doc-list work/splits/val_docs.txt --strict-ids --output work/runs/val_hybrid/metrics.json
+# 启动 vLLM：
+tmux new-session -d -s ccks_vllm \
+"cd /home/zhoukai/code/project/ccks-multimodel-rag && \
+CUDA_VISIBLE_DEVICES=1,2,3,4 .venv-vllm312/bin/vllm serve \
+/home/zhoukai/code/project/ccks2025/output/merged_qwen25_vl_32b_ckpt220/ \
+--served-model-name ccks-qwen-vl \
+--tensor-parallel-size 4 \
+--limit-mm-per-prompt '{\"image\":1}' \
+--max-model-len 12288 \
+--host 127.0.0.1 \
+--port 8000 \
+2>&1 | tee work/logs/vllm_serve312.log"
 
-python scripts/run_infer.py --config configs/default.yaml --input data/test/test.jsonl --doc-split test --retrieval-mode hybrid --output-dir work/runs/test_hybrid
-python scripts/export_submission.py --input data/test/test.jsonl --pred work/runs/test_hybrid/predictions.jsonl --output work/runs/test_hybrid/submission.jsonl
-python scripts/validate_submission.py --input data/test/test.jsonl --submission work/runs/test_hybrid/submission.jsonl --trace work/runs/test_hybrid/traces.jsonl
+curl http://127.0.0.1:8000/v1/models
+
+.venv-vllm312/bin/python scripts/run_infer.py --config configs/default.yaml --input data/train/train.jsonl --doc-split train --doc-list work/splits/val_docs.txt --retrieval-mode hybrid --resume --output-dir work/runs/val_hybrid
+.venv-vllm312/bin/python scripts/eval_predictions.py --config configs/default.yaml --pred work/runs/val_hybrid/predictions.jsonl --gold data/train/train.jsonl --trace work/runs/val_hybrid/traces.jsonl --doc-list work/splits/val_docs.txt --strict-ids --output work/runs/val_hybrid/metrics.json
+
+.venv-vllm312/bin/python scripts/run_infer.py --config configs/default.yaml --input data/train/train.jsonl --doc-split train --doc-list work/splits/train_docs.txt --retrieval-mode hybrid --resume --output-dir work/runs/train_hybrid
+.venv-vllm312/bin/python scripts/eval_predictions.py --config configs/default.yaml --pred work/runs/train_hybrid/predictions.jsonl --gold data/train/train.jsonl --trace work/runs/train_hybrid/traces.jsonl --doc-list work/splits/train_docs.txt --strict-ids --output work/runs/train_hybrid/metrics.json
+
+.venv-vllm312/bin/python scripts/run_infer.py --config configs/default.yaml --input data/test/test.jsonl --doc-split test --retrieval-mode hybrid --resume --output-dir work/runs/test_hybrid
+.venv-vllm312/bin/python scripts/export_submission.py --input data/test/test.jsonl --pred work/runs/test_hybrid/predictions.jsonl --output work/runs/test_hybrid/submission.jsonl
+.venv-vllm312/bin/python scripts/validate_submission.py --input data/test/test.jsonl --submission work/runs/test_hybrid/submission.jsonl --trace work/runs/test_hybrid/traces.jsonl
 ```

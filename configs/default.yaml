@@ -41,7 +41,7 @@ chunks:
   merge_short_blocks: true
 
 embedding:
-  model_name: BAAI/bge-m3
+  model_name: models/embedding/bge-m3
   batch_size: 32
   normalize: true
   device: cuda
@@ -64,7 +64,7 @@ retrieval:
   text_qa_top_k: 5
 
 reranker:
-  model_name: BAAI/bge-reranker-v2-m3
+  model_name: models/reranker/bge-reranker-v2-m3
   batch_size: 16
   device: cuda
 
