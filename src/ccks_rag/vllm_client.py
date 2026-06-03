@@ -21,12 +21,14 @@ class VLLMClient:
         model: str = "ccks-qwen-vl",
         timeout: float = 120,
         max_retries: int = 1,
+        system_prompt: str | None = None,
     ) -> None:
         self.base_url = base_url.rstrip("/")
         self.api_key = api_key
         self.model = model
         self.timeout = timeout
         self.max_retries = max_retries
+        self.system_prompt = system_prompt
 
     def chat(
         self,
@@ -71,9 +73,13 @@ class VLLMClient:
                 {"type": "text", "text": prompt},
                 {"type": "image_url", "image_url": {"url": encode_image_data_url(image_path)}},
             ]
+        messages: list[dict[str, Any]] = []
+        if self.system_prompt:
+            messages.append({"role": "system", "content": self.system_prompt})
+        messages.append({"role": "user", "content": content})
         return {
             "model": self.model,
-            "messages": [{"role": "user", "content": content}],
+            "messages": messages,
             "temperature": temperature,
             "max_tokens": max_tokens,
         }

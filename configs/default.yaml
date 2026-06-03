@@ -75,6 +75,7 @@ vllm:
   base_url: http://127.0.0.1:8000/v1
   api_key: EMPTY
   model: ccks-qwen-vl
+  system_prompt: 你是工业专利图文问答助手。
   timeout: 120
   max_retries: 1
   temperature: 0

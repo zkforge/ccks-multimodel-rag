@@ -183,6 +183,7 @@ def build_vllm_runner(config: dict[str, Any]) -> PipelineRunner:
         model=str(vllm_config.get("model", "ccks-qwen-vl")),
         timeout=float(vllm_config.get("timeout", 120)),
         max_retries=int(vllm_config.get("max_retries", 1)),
+        system_prompt=str(vllm_config.get("system_prompt", "")) or None,
     )
     retriever = build_index_retriever(config)
     return PipelineRunner(
