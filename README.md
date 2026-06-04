@@ -63,11 +63,7 @@ scripts/run_all.sh --target test --retrieval-mode hybrid
 scripts/run_all.sh --target val --no-mineru --no-prepare --no-index
 ```
 
-如需脚本自动启动 vLLM，提供启动命令：
-
-```bash
-START_VLLM=1 VLLM_SERVE_CMD='.venv-vllm312/bin/vllm serve ...' scripts/run_all.sh --target val
-```
+> 脚本运行前需手动启动启动 vLLM
 
 ## 模型微调
 
