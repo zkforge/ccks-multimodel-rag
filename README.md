@@ -224,7 +224,7 @@ work/milvus/ccks_milvus_lite.db
 work/bm25/bm25_index.pkl
 ```
 
-注意：当前 dense store 是本地 JSONL 风格持久化实现，路径沿用 `database_path` 配置名；同一个索引文件可同时保存 train/test，不同 split 和 document 会在检索时过滤。
+注意：当前 dense store 使用 `pymilvus.MilvusClient` 写入本地 Milvus Lite collection，路径由 `database_path` 指定，collection 名称由 `collection_name` 指定；同一个 collection 可同时保存 train/test，不同 split 和 document 会在检索时过滤。BM25 稀疏检索直接使用 `rank-bm25` 的 `BM25Okapi`。
 
 ### 6. 启动 vLLM 服务
 

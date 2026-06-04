@@ -197,10 +197,16 @@ def build_vllm_runner(config: dict[str, Any]) -> PipelineRunner:
 
 def build_index_retriever(config: dict[str, Any]) -> Any:
     embedding_model = build_embedding_model(config)
-    dense = DenseRetriever(DenseVectorStore(config["retrieval"]["database_path"]), embedding_model)
+    retrieval = config["retrieval"]
+    dense = DenseRetriever(
+        DenseVectorStore(
+            retrieval["database_path"],
+            collection_name=str(retrieval.get("collection_name", "ccks_chunks")),
+        ),
+        embedding_model,
+    )
     if str(config.get("retrieval", {}).get("backend", "dense")) != "hybrid":
         return dense
-    retrieval = config["retrieval"]
     return HybridRetriever(
         dense_retriever=dense,
         sparse_store=BM25Store(retrieval["bm25_index_path"]),

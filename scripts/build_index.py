@@ -37,7 +37,10 @@ def main() -> int:
     config = load_config(args.config)
     embedding_model = build_embedding_model(config)
     chunk_path = Path(config["chunks"]["output_path"])
-    vector_store = DenseVectorStore(config["retrieval"]["database_path"])
+    vector_store = DenseVectorStore(
+        config["retrieval"]["database_path"],
+        collection_name=str(config["retrieval"].get("collection_name", "ccks_chunks")),
+    )
     sparse_store = BM25Store(config["retrieval"]["bm25_index_path"]) if args.mode == "hybrid" else None
     doc_filter = set(load_doc_list(args.doc_list)) if args.doc_list else None
 

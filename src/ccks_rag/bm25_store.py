@@ -1,7 +1,8 @@
 """BM25 稀疏检索与 dense/sparse 混合检索实现。
 
 负责把 chunk 文本分词后持久化为本地索引，并按 split 与 document 约束检索范围。
-HybridRetriever 在 dense 检索结果和 BM25 结果之间做去重合并，供流水线统一调用。
+BM25 排序直接使用 rank-bm25 的 BM25Okapi，HybridRetriever 在 dense 检索结果
+和 BM25 结果之间做去重合并，供流水线统一调用。
 """
 
 from __future__ import annotations
@@ -44,7 +45,7 @@ class BM25Store:
             for record in self._read()
             if str(record.get("split")) == split and str(record.get("document")) == document
         ]
-        scores = _bm25_scores(query_tokens, [record["tokens"] for record in candidates])
+        scores = bm25_scores(query_tokens, [record["tokens"] for record in candidates])
         results = []
         for record, score in zip(candidates, scores):
             row = {key: value for key, value in record.items() if key != "tokens"}
@@ -112,7 +113,20 @@ def _fallback_tokenize(text: str) -> list[str]:
     return tokens
 
 
+def bm25_scores(query_tokens: list[str], documents: list[list[str]]) -> list[float]:
+    """Return BM25Okapi scores from rank-bm25 for the provided tokenized corpus."""
+    if not documents:
+        return []
+    try:
+        from rank_bm25 import BM25Okapi
+    except ModuleNotFoundError as exc:  # pragma: no cover - dependency failure is environment-specific.
+        raise ModuleNotFoundError("缺少 rank-bm25 依赖，请先运行 `uv sync --extra dev` 或安装项目依赖。") from exc
+    scores = BM25Okapi(documents).get_scores(query_tokens)
+    return [float(score) for score in scores]
+
+
 def _bm25_scores(query_tokens: list[str], documents: list[list[str]], k1: float = 1.5, b: float = 0.75) -> list[float]:
+    """Legacy local BM25 implementation retained only as a formula reference."""
     if not documents:
         return []
     avgdl = sum(len(document) for document in documents) / len(documents)

@@ -6,7 +6,9 @@ import sys
 import types
 from pathlib import Path
 
-from ccks_rag.bm25_store import BM25Store, HybridRetriever, tokenize_chinese
+from rank_bm25 import BM25Okapi
+
+from ccks_rag.bm25_store import BM25Store, HybridRetriever, bm25_scores, tokenize_chinese
 from ccks_rag.chunking import Chunk
 
 
@@ -88,6 +90,16 @@ def test_train_and_test_sparse_indexes_coexist(tmp_path: Path) -> None:
     assert store.search("测试", "test", "doc-a.pdf", 10)
 
 
+def test_bm25_scores_match_rank_bm25_package() -> None:
+    documents = [["液压泵", "target"], ["阀门", "text"]]
+    query = ["液压泵"]
+
+    actual = bm25_scores(query, documents)
+    expected = [float(score) for score in BM25Okapi(documents).get_scores(query)]
+
+    assert actual == expected
+
+
 class _DenseStub:
     def __init__(self, results: list[dict[str, object]]) -> None:
         self.results = results
@@ -105,3 +117,4 @@ def _chunk(split: str, document: str, text: str, index: int = 0) -> Chunk:
         chunk_type="block_text",
         text=text,
     )
+

@@ -23,7 +23,7 @@ def test_chunk_schema_contains_split_document_page_and_type(tmp_path: Path) -> N
 
 def test_retrieval_filters_by_split_and_document(tmp_path: Path) -> None:
     config = _config(tmp_path)
-    store = DenseVectorStore(tmp_path / "milvus.jsonl")
+    store = DenseVectorStore(tmp_path / "milvus.db")
     embedding = _KeywordEmbeddingModel()
     for split, document, text in [
         ("train", "doc-a.pdf", "alpha target"),
@@ -111,10 +111,11 @@ def test_chunking_never_reads_answer_field(tmp_path: Path) -> None:
         encoding="utf-8",
     )
     chunks = build_document_chunks(config, "train", "doc-a.pdf")
-    store = DenseVectorStore(tmp_path / "milvus.jsonl")
+    store = DenseVectorStore(tmp_path / "milvus.db")
     store.upsert(chunks, _KeywordEmbeddingModel())
 
-    indexed_text = "\n".join(row["text"] for row in load_chunks(config["retrieval"]["database_path"]))
+    indexed = store.search("alpha", "train", "doc-a.pdf", 10, _KeywordEmbeddingModel())
+    indexed_text = "\n".join(row["text"] for row in indexed)
     assert sentinel not in indexed_text
     assert all(sentinel not in chunk.text for chunk in chunks)
 

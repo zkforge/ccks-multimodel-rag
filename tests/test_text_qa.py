@@ -20,7 +20,7 @@ def test_text_qa_route_does_not_require_image() -> None:
 
 
 def test_text_qa_retrieves_only_current_document_chunks(tmp_path: Path) -> None:
-    store = DenseVectorStore(tmp_path / "dense.jsonl")
+    store = DenseVectorStore(tmp_path / "dense.db")
     embedding = _KeywordEmbeddingModel()
     store.upsert([_chunk("train", "doc-a.pdf", "目标装置用于液压控制")], embedding)
     store.upsert([_chunk("train", "doc-b.pdf", "目标装置用于温度控制")], embedding)
