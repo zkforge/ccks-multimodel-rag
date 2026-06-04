@@ -13,3 +13,6 @@ venv/
 env/
 *.log
 models/
+.venv-vllm312/
+.vscode/
+configs/mineru_local.json
